@@ -3,6 +3,7 @@ extends CanvasLayer
 
 var _dmg_check: CheckBox
 var _radius_check: CheckBox
+var _sword_check: CheckBox
 var _auto_check: CheckBox
 
 func _ready() -> void:
@@ -40,11 +41,18 @@ func _build_ui() -> void:
 	vbox.add_child(_dmg_check)
 
 	_radius_check = CheckBox.new()
-	_radius_check.text = "Attack Radius"
+	_radius_check.text = "Bow Radius"
 	_radius_check.button_pressed = GameManager.show_attack_radius
 	_radius_check.add_theme_font_size_override("font_size", 12)
 	_radius_check.toggled.connect(func(on: bool) -> void: GameManager.show_attack_radius = on)
 	vbox.add_child(_radius_check)
+
+	_sword_check = CheckBox.new()
+	_sword_check.text = "Sword Radius"
+	_sword_check.button_pressed = GameManager.show_sword_slash_area
+	_sword_check.add_theme_font_size_override("font_size", 12)
+	_sword_check.toggled.connect(func(on: bool) -> void: GameManager.show_sword_slash_area = on)
+	vbox.add_child(_sword_check)
 
 	_auto_check = CheckBox.new()
 	_auto_check.text = "Auto Attack"

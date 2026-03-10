@@ -12,6 +12,12 @@ var _beam_mesh: MeshInstance3D = null
 var _beam_mat: StandardMaterial3D = null
 var _target: Node3D = null
 
+# Cooldown and Duration Mechanics
+var fire_duration: float = 1.0 # Fires for 1 second
+var cooldown: float = 3.0 # Waits for 3 seconds
+var _is_firing: bool = false
+var _state_timer: float = 0.0
+
 func initialize(data: AbilityData) -> void:
 	ability_data = data
 	damage_per_tick = data.get_scaled_damage() * 0.3
@@ -43,6 +49,27 @@ func _process(delta: float) -> void:
 	if GameManager.is_paused or GameManager.is_game_over:
 		_beam_mesh.visible = false
 		return
+		
+	# Handle State Machine (Firing vs Cooldown)
+	_state_timer -= delta
+	
+	if _is_firing:
+		if _state_timer <= 0:
+			# Stop firing, start cooldown
+			_is_firing = false
+			_state_timer = cooldown
+			_beam_mesh.visible = false
+			return
+	else:
+		if _state_timer <= 0:
+			# Finish cooldown, start firing
+			_is_firing = true
+			_state_timer = fire_duration
+		else:
+			# Still cooling down
+			_beam_mesh.visible = false
+			return
+
 	_target = _find_nearest_enemy()
 	if not is_instance_valid(_target):
 		_beam_mesh.visible = false
@@ -139,3 +166,5 @@ func upgrade() -> void:
 		ability_data.level = level
 		damage_per_tick = ability_data.get_scaled_damage() * 0.3
 	beam_range = 8.0 + level * 1.5
+	fire_duration = 1.0 + (level * 0.2) # Fires slightly longer
+	cooldown = maxf(1.0, 3.0 - (level * 0.2)) # Less cooldown per level

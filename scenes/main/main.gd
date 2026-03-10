@@ -13,6 +13,8 @@ var _last_player_chunk: Vector2i = Vector2i(-999, -999)
 var _toggle_panel: Node = null
 var _pause_menu: Node = null
 var _attack_radius_ring: MeshInstance3D = null
+var _sword_radius_ring: MeshInstance3D = null
+var _debug_menu: Node = null
 
 func _ready() -> void:
 	_create_lighting()
@@ -20,6 +22,9 @@ func _ready() -> void:
 	_create_toggle_panel()
 	_create_pause_menu()
 	_create_attack_radius_ring()
+	_create_sword_radius_ring()
+	_create_weapon_panel()
+	_create_debug_menu()
 
 	# Give starter weapon after one frame
 	await get_tree().process_frame
@@ -36,23 +41,49 @@ func _process(_delta: float) -> void:
 		_last_player_chunk = player_chunk
 		_update_chunks(player_chunk)
 
-	# Update attack radius ring
+	# Handle weapon swap
+	if Input.is_action_just_pressed("swap_weapon"):
+		if GameManager.active_basic_weapon == "basic_bow":
+			GameManager.active_basic_weapon = "basic_sword"
+		else:
+			GameManager.active_basic_weapon = "basic_bow"
+
+	# Update attack radius rings
 	if _attack_radius_ring:
-		_attack_radius_ring.visible = GameManager.show_attack_radius
+		_attack_radius_ring.visible = GameManager.show_attack_radius and GameManager.active_basic_weapon == "basic_bow"
 		if _attack_radius_ring.visible:
 			_attack_radius_ring.global_position = Vector3(
 				player.global_position.x, 0.05, player.global_position.z)
+				
+	if _sword_radius_ring:
+		_sword_radius_ring.visible = GameManager.show_sword_slash_area and GameManager.active_basic_weapon == "basic_sword"
+		if _sword_radius_ring.visible:
+			_sword_radius_ring.global_position = Vector3(
+				player.global_position.x, 0.05, player.global_position.z)
 
 func _give_starter_weapon() -> void:
-	var starter := AbilityData.new()
-	starter.id = "bow_volley"
-	starter.name = "Bow Volley"
-	starter.damage = 12.0
-	starter.cooldown = 0.8
-	starter.level = 1
-	starter.scene_path = "res://scenes/abilities/BowVolley.tscn"
-	if GameManager.ability_manager:
-		GameManager.ability_manager.add_ability(starter)
+	if not GameManager.ability_manager:
+		return
+		
+	# Give Bow
+	var bow := AbilityData.new()
+	bow.id = "basic_bow"
+	bow.name = "Basic Bow"
+	bow.damage = 10.0
+	bow.cooldown = 0.8
+	bow.level = 1
+	bow.scene_path = "res://scenes/abilities/BasicBow.tscn"
+	GameManager.ability_manager.add_ability(bow)
+	
+	# Give Sword
+	var sword := AbilityData.new()
+	sword.id = "basic_sword"
+	sword.name = "Basic Sword"
+	sword.damage = 15.0
+	sword.cooldown = 1.2
+	sword.level = 1
+	sword.scene_path = "res://scenes/abilities/BasicSword.tscn"
+	GameManager.ability_manager.add_ability(sword)
 
 # ═══════════════════════════════════════
 # INFINITE WORLD — Chunk System
@@ -350,8 +381,8 @@ func _create_tree(parent: Node3D, pos: Vector3, rng: RandomNumberGenerator) -> v
 func _create_attack_radius_ring() -> void:
 	_attack_radius_ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 9.8
-	torus.outer_radius = 10.0
+	torus.inner_radius = 11.8 # Matches bow range (12)
+	torus.outer_radius = 12.0
 	torus.rings = 64
 	torus.ring_segments = 8
 	var mat := StandardMaterial3D.new()
@@ -363,6 +394,23 @@ func _create_attack_radius_ring() -> void:
 	_attack_radius_ring.visible = false
 	_attack_radius_ring.name = "AttackRadiusRing"
 	add_child(_attack_radius_ring)
+
+func _create_sword_radius_ring() -> void:
+	_sword_radius_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 3.8 # Matches sword range (4)
+	torus.outer_radius = 4.0
+	torus.rings = 64
+	torus.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1, 0.5, 0.2, 0.4) # Orange tint
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	torus.material = mat
+	_sword_radius_ring.mesh = torus
+	_sword_radius_ring.visible = false
+	_sword_radius_ring.name = "SwordRadiusRing"
+	add_child(_sword_radius_ring)
 
 # ═══════════════════════════════════════
 # UI SETUP
@@ -387,6 +435,18 @@ func _create_pause_menu() -> void:
 	menu.name = "PauseMenu"
 	add_child(menu)
 	_pause_menu = menu
+
+func _create_weapon_panel() -> void:
+	var wpanel := CanvasLayer.new()
+	wpanel.set_script(preload("res://scenes/ui/weapon_panel.gd"))
+	wpanel.name = "WeaponPanel"
+	add_child(wpanel)
+
+func _create_debug_menu() -> void:
+	var debug := preload("res://scenes/ui/DebugMenu.tscn").instantiate()
+	debug.name = "DebugMenu"
+	add_child(debug)
+	_debug_menu = debug
 
 # ═══════════════════════════════════════
 # LIGHTING

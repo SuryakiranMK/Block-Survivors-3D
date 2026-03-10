@@ -1,9 +1,9 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=8 format=3 uid="uid://dkd6s6lum5yjb"]
 
-[ext_resource type="Script" path="res://scenes/main/main.gd" id="1"]
+[ext_resource type="Script" uid="uid://qgmcdox6sf7v" path="res://scenes/main/main.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player/Player.tscn" id="2"]
-[ext_resource type="Script" path="res://scenes/player/camera_controller.gd" id="3"]
-[ext_resource type="Script" path="res://scripts/components/enemy_spawner.gd" id="4"]
+[ext_resource type="Script" uid="uid://q7nqksyttelr" path="res://scenes/player/camera_controller.gd" id="3"]
+[ext_resource type="Script" uid="uid://crb1ta1f5cugy" path="res://scripts/components/enemy_spawner.gd" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://scenes/ui/LevelUpMenu.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://scenes/ui/GameOverScreen.tscn" id="7"]

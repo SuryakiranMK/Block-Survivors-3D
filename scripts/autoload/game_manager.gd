@@ -43,41 +43,13 @@ var ability_manager: Node = null
 var selected_skin: String = "steve"
 var skins: Dictionary = {
 	"steve": {
-		"name": "Steve", "skin": Color(0.76, 0.6, 0.42),
-		"shirt": Color(0.2, 0.75, 0.85), "pants": Color(0.2, 0.2, 0.6),
-		"shoes": Color(0.35, 0.35, 0.35), "hair": Color(0.25, 0.15, 0.08),
-		"eye": Color(0.15, 0.1, 0.5)
+		"name": "Steve",
+		"model_path": "res://assets/player.gltf"
 	},
 	"alex": {
-		"name": "Alex", "skin": Color(0.82, 0.65, 0.48),
-		"shirt": Color(0.35, 0.7, 0.3), "pants": Color(0.45, 0.3, 0.2),
-		"shoes": Color(0.3, 0.25, 0.2), "hair": Color(0.85, 0.45, 0.15),
-		"eye": Color(0.2, 0.5, 0.2)
-	},
-	"warrior": {
-		"name": "Warrior", "skin": Color(0.72, 0.55, 0.4),
-		"shirt": Color(0.6, 0.15, 0.15), "pants": Color(0.35, 0.12, 0.12),
-		"shoes": Color(0.25, 0.12, 0.1), "hair": Color(0.15, 0.1, 0.08),
-		"eye": Color(0.6, 0.15, 0.1)
-	},
-	"mage": {
-		"name": "Mage", "skin": Color(0.7, 0.6, 0.5),
-		"shirt": Color(0.4, 0.15, 0.7), "pants": Color(0.25, 0.1, 0.45),
-		"shoes": Color(0.2, 0.15, 0.3), "hair": Color(0.5, 0.5, 0.55),
-		"eye": Color(0.5, 0.2, 0.8)
-	},
-	"gold_knight": {
-		"name": "Gold Knight", "skin": Color(0.7, 0.58, 0.4),
-		"shirt": Color(0.9, 0.75, 0.2), "pants": Color(0.7, 0.55, 0.15),
-		"shoes": Color(0.5, 0.4, 0.1), "hair": Color(0.8, 0.7, 0.3),
-		"eye": Color(0.6, 0.5, 0.1)
-	},
-	"shadow": {
-		"name": "Shadow", "skin": Color(0.2, 0.18, 0.22),
-		"shirt": Color(0.1, 0.1, 0.12), "pants": Color(0.08, 0.08, 0.1),
-		"shoes": Color(0.05, 0.05, 0.07), "hair": Color(0.12, 0.1, 0.15),
-		"eye": Color(0.6, 0.1, 0.8)
-	},
+		"name": "Alex",
+		"model_path": "res://assets/alex.gltf"
+	}
 }
 
 func get_skin_colors() -> Dictionary:
@@ -86,7 +58,16 @@ func get_skin_colors() -> Dictionary:
 # ─── Toggle States (accessible globally) ───
 var show_damage_numbers: bool = true
 var show_attack_radius: bool = false
+var show_sword_slash_area: bool = false
 var auto_attack_enabled: bool = true
+
+# ─── Debug States ───
+var debug_enable_spawning: bool = true
+var debug_enable_movement: bool = true
+var debug_player_takes_damage: bool = true
+
+# ─── Weapon Swap State ───
+var active_basic_weapon: String = "basic_bow"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -157,6 +138,7 @@ func _ensure_input_actions() -> void:
 		"move_left": KEY_A,
 		"move_right": KEY_D,
 		"toggle_range": KEY_TAB,
+		"swap_weapon": KEY_Q,
 		"pause": KEY_ESCAPE,
 	}
 	for action_name: String in actions:

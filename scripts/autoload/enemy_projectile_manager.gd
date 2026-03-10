@@ -30,6 +30,22 @@ func _physics_process(delta: float) -> void:
 		var dist_xz: float = Vector2(
 			proj.global_position.x - player.global_position.x,
 			proj.global_position.z - player.global_position.z).length()
+			
+		# Check OrbitingShields first
+		var blocked: bool = false
+		if GameManager.ability_manager and GameManager.ability_manager.has_ability("orbiting_shield"):
+			var shield_ability: Node = GameManager.ability_manager.get_ability("orbiting_shield")
+			if is_instance_valid(shield_ability):
+				for area: Area3D in shield_ability.get("_shield_areas"):
+					if not is_instance_valid(area):
+						continue
+					if proj.global_position.distance_to(area.global_position) < 1.0:
+						blocked = true
+						break
+		
+		if blocked:
+			proj.queue_free()
+			continue
 
 		if dist_xz < HIT_RADIUS:
 			var dmg: float = proj.get_meta("damage")

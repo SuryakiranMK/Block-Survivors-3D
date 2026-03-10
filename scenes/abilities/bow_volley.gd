@@ -1,14 +1,16 @@
-# bow_volley.gd — Minecraft-style arrow volley that auto-targets nearest enemies
-# Fires visible arrows with trail particles that pierce or stick into enemies
+# bow_volley.gd — Arrow Rain: arrows fall from the sky in a radius around the player
+# Similar to Clash Royale's arrow rain ability
 extends Node3D
 
 var ability_data: AbilityData
 var damage: float = 12.0
-var cooldown: float = 0.8
-var projectile_speed: float = 18.0
-var attack_radius: float = 12.0 # Only target enemies within this range
+var cooldown: float = 2.5
+var spawn_range: float = 6.0 # Radius around the player where arrows rain
+var fall_height: float = 10.0 # How high arrows spawn above ground
+var fall_duration: float = 0.35 # How long each arrow takes to fall
+var arrows_per_volley: int = 8 # Number of arrows per volley
+var volley_spread_time: float = 0.4 # Arrows stagger over this duration
 var level: int = 1
-var arrows_per_shot: int = 1
 var _timer: float = 0.0
 
 func initialize(data: AbilityData) -> void:
@@ -16,8 +18,7 @@ func initialize(data: AbilityData) -> void:
 	damage = data.get_scaled_damage()
 	cooldown = data.get_scaled_cooldown()
 	level = data.level
-	@warning_ignore("INTEGER_DIVISION")
-	arrows_per_shot = 1 + level / 2
+	arrows_per_volley = 6 + level * 2
 
 func _process(delta: float) -> void:
 	if GameManager.is_paused or GameManager.is_game_over:
@@ -25,89 +26,79 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0:
 		_timer = cooldown
-		_fire_volley()
+		_rain_arrows()
 
-func _fire_volley() -> void:
-	var targets: Array[Node3D] = _find_nearest_enemies(arrows_per_shot)
-	if targets.is_empty():
-		return
-	for target: Node3D in targets:
-		_spawn_arrow(target)
-
-
-func _find_nearest_enemies(count: int) -> Array[Node3D]:
-	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
-	var sorted: Array[Dictionary] = []
-	for enemy: Node in enemies:
-		if is_instance_valid(enemy):
-			var dist: float = global_position.distance_to(enemy.global_position)
-			if dist <= attack_radius: # Only target enemies within range
-				sorted.append({"enemy": enemy, "dist": dist})
-	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.dist < b.dist)
-	var result: Array[Node3D] = []
-	for i: int in mini(count, sorted.size()):
-		result.append(sorted[i].enemy as Node3D)
-	return result
+func _rain_arrows() -> void:
+	for i: int in arrows_per_volley:
+		# Stagger arrow spawns across the volley_spread_time
+		var delay: float = randf() * volley_spread_time
+		get_tree().create_timer(delay).timeout.connect(_spawn_rain_arrow)
 
 
-func _spawn_arrow(target: Node3D) -> void:
-	var dir: Vector3 = (target.global_position - global_position)
-	dir.y = 0
-	if dir.length() < 0.01:
-		return
-	dir = dir.normalized()
+func _spawn_rain_arrow() -> void:
+	# Pick a random landing spot within spawn_range of the player
+	var offset := Vector3(
+		randf_range(-spawn_range, spawn_range), 0,
+		randf_range(-spawn_range, spawn_range))
+	var land_pos: Vector3 = global_position + offset
+	land_pos.y = 0.05 # Just above ground level
+
+	# Start position: high above the landing spot, slightly offset for angled fall
+	var start_pos: Vector3 = land_pos + Vector3(randf_range(-1.5, 1.5), fall_height, randf_range(-1.5, 1.5))
 
 	var arrow := Area3D.new()
 	arrow.collision_layer = 4 # player_projectiles
 	arrow.collision_mask = 2 # enemy layer
+	# Disable collision until the arrow lands (monitorable off during fall)
+	arrow.monitoring = false
 
-	# ─── Arrow root (rotated toward target) ───
-	var arrow_model := Node3D.new()
-	arrow.add_child(arrow_model)
+	# ─── Load the arrow model ───
+	var arrow_scene: PackedScene = load("res://assets/arrow/arrow.gltf")
+	var arrow_model := arrow_scene.instantiate() as Node3D
 
-	# Arrow shaft — brown wooden stick
-	var shaft := MeshInstance3D.new()
-	var shaft_box := BoxMesh.new()
-	shaft_box.size = Vector3(0.08, 0.08, 0.7)
-	var shaft_mat := StandardMaterial3D.new()
-	shaft_mat.albedo_color = Color(0.55, 0.35, 0.15)
-	shaft_box.material = shaft_mat
-	shaft.mesh = shaft_box
-	arrow_model.add_child(shaft)
+	var arrow_wrapper := Node3D.new()
+	arrow_wrapper.name = "Wrapper"
+	arrow.add_child(arrow_wrapper)
 
-	# Arrow tip — iron/diamond colored point
-	var tip := MeshInstance3D.new()
-	var tip_box := BoxMesh.new()
-	tip_box.size = Vector3(0.14, 0.14, 0.18)
-	var tip_mat := StandardMaterial3D.new()
-	tip_mat.albedo_color = Color(0.75, 0.8, 0.85)
-	tip_mat.emission_enabled = true
-	tip_mat.emission = Color(0.5, 0.55, 0.6)
-	tip_mat.emission_energy_multiplier = 0.8
-	tip_box.material = tip_mat
-	tip.mesh = tip_box
-	tip.position = Vector3(0, 0, -0.4)
-	arrow_model.add_child(tip)
+	arrow_model.scale = Vector3(0.7, 0.7, 0.7)
+	arrow_wrapper.add_child(arrow_model)
 
-	# Feather fletching — red
-	var feather1 := MeshInstance3D.new()
-	var f_box := BoxMesh.new()
-	f_box.size = Vector3(0.16, 0.04, 0.12)
-	var f_mat := StandardMaterial3D.new()
-	f_mat.albedo_color = Color(0.85, 0.15, 0.15)
-	f_box.material = f_mat
-	feather1.mesh = f_box
-	feather1.position = Vector3(0, 0.04, 0.3)
-	arrow_model.add_child(feather1)
+	# ─── Trail particles ───
+	var trail := GPUParticles3D.new()
+	trail.amount = 16
+	trail.lifetime = 0.25
+	trail.explosiveness = 0.0
+	trail.fixed_fps = 60
+	trail.local_coords = false
 
-	# Second feather (rotated 90°)
-	var feather2 := MeshInstance3D.new()
-	var f_box2 := BoxMesh.new()
-	f_box2.size = Vector3(0.04, 0.16, 0.12)
-	f_box2.material = f_mat
-	feather2.mesh = f_box2
-	feather2.position = Vector3(0.04, 0, 0.3)
-	arrow_model.add_child(feather2)
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0, 1, 0)
+	mat.spread = 10.0
+	mat.initial_velocity_min = 0.3
+	mat.initial_velocity_max = 0.6
+	mat.gravity = Vector3(0, -2, 0)
+	mat.scale_min = 0.05
+	mat.scale_max = 0.12
+	mat.color = Color(1.0, 0.9, 0.5, 0.8)
+	var color_ramp := GradientTexture1D.new()
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 0.95, 0.6, 1.0))
+	gradient.set_color(1, Color(1.0, 0.6, 0.2, 0.0))
+	color_ramp.gradient = gradient
+	mat.color_ramp = color_ramp
+	trail.process_material = mat
+
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.05, 0.05)
+	var mesh_mat := StandardMaterial3D.new()
+	mesh_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mesh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh_mat.albedo_color = Color(1.0, 0.9, 0.5)
+	mesh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material = mesh_mat
+	trail.draw_pass_1 = mesh
+
+	arrow.add_child(trail)
 
 	# Collision shape
 	var col := CollisionShape3D.new()
@@ -116,49 +107,44 @@ func _spawn_arrow(target: Node3D) -> void:
 	col.shape = shape
 	arrow.add_child(col)
 
-	# Set position BEFORE add_child
-	arrow.global_position = global_position + Vector3(0, 0.6, 0)
-
-	# Rotate the arrow model to face the direction of travel
-	# look_at needs a valid position, so we do it on the model child
-	arrow_model.look_at(arrow_model.global_position + dir, Vector3.UP)
-
-	# Store movement data
-	arrow.set_meta("direction", dir)
-	arrow.set_meta("speed", projectile_speed)
-	arrow.set_meta("damage", damage)
-	arrow.set_meta("lifetime", 3.0)
-
-	# Connect hit signal BEFORE add_child
-	arrow.body_entered.connect(_on_arrow_hit.bind(arrow))
-	arrow.add_to_group("arrows")
-
-	# Add to scene tree LAST
+	# Add to scene and set start position
 	get_tree().current_scene.add_child(arrow)
+	arrow.global_position = start_pos
+
+	# Point the arrow model downward toward the landing spot
+	var fall_dir: Vector3 = (land_pos - start_pos).normalized()
+	arrow_wrapper.look_at(arrow.global_position + fall_dir, Vector3.UP)
+
+	# Animate the arrow falling down with a tween
+	var tween := arrow.create_tween()
+	tween.tween_property(arrow, "global_position", land_pos, fall_duration).set_ease(Tween.EASE_IN)
+	tween.tween_callback(_on_arrow_landed.bind(land_pos, arrow))
 
 
-func _physics_process(delta: float) -> void:
-	# Move all arrows
-	for arrow: Node in get_tree().get_nodes_in_group("arrows"):
-		if not is_instance_valid(arrow):
+func _on_arrow_landed(pos: Vector3, arrow: Area3D) -> void:
+	# Deal damage to all enemies near the landing spot
+	var hit_radius: float = 1.0
+	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
+	for enemy: Node in enemies:
+		if not is_instance_valid(enemy):
 			continue
-		var dir: Vector3 = arrow.get_meta("direction")
-		var spd: float = arrow.get_meta("speed")
-		var lt: float = arrow.get_meta("lifetime") - delta
-		arrow.set_meta("lifetime", lt)
-		arrow.global_position += dir * spd * delta
-		if lt <= 0:
-			arrow.queue_free()
+		var dist_xz: float = Vector2(
+			pos.x - enemy.global_position.x,
+			pos.z - enemy.global_position.z).length()
+		if dist_xz <= hit_radius:
+			if enemy.has_method("take_damage"):
+				enemy.take_damage(damage)
 
-
-func _on_arrow_hit(body: Node3D, arrow: Area3D) -> void:
-	if not body.is_in_group("enemies"):
-		return
-	var arrow_damage: float = arrow.get_meta("damage")
-	if body.has_method("take_damage"):
-		body.take_damage(arrow_damage)
+	# Brief stick-in-ground effect, then remove
 	if is_instance_valid(arrow):
-		arrow.queue_free()
+		# Stop trail particles
+		var trail_node := arrow.get_node_or_null("GPUParticles3D")
+		if trail_node and trail_node is GPUParticles3D:
+			(trail_node as GPUParticles3D).emitting = false
+
+		var fade_tween := arrow.create_tween()
+		fade_tween.tween_interval(0.5) # Arrow sticks in ground briefly
+		fade_tween.tween_callback(arrow.queue_free)
 
 
 func upgrade() -> void:
@@ -167,5 +153,5 @@ func upgrade() -> void:
 		ability_data.level = level
 		damage = ability_data.get_scaled_damage()
 		cooldown = ability_data.get_scaled_cooldown()
-	@warning_ignore("INTEGER_DIVISION")
-	arrows_per_shot = 1 + level / 2
+	arrows_per_volley = 6 + level * 2
+	spawn_range = 6.0 + level * 0.5

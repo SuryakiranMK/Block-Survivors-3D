@@ -14,6 +14,7 @@ var mesh_size: Vector3 = Vector3(0.8, 1.0, 0.8)
 var _player: Node3D = null
 var _damage_cooldown: float = 0.0
 var _damage_interval: float = 0.5
+var knockback_velocity: Vector3 = Vector3.ZERO
 
 # ─── Character body parts ───
 var _body_root: Node3D
@@ -120,10 +121,19 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
 	_move_toward_player(delta)
+	
+	if knockback_velocity.length_squared() > 0.01:
+		velocity = knockback_velocity
+		move_and_slide()
+		knockback_velocity = knockback_velocity.lerp(Vector3.ZERO, delta * 15.0)
+		
 	_handle_contact_damage(delta)
 	_animate_walk(delta)
 
 func _move_toward_player(_delta: float) -> void:
+	if not GameManager.debug_enable_movement:
+		return
+		
 	var dir := Vector3.ZERO
 	dir.x = _player.global_position.x - global_position.x
 	dir.z = _player.global_position.z - global_position.z
@@ -192,7 +202,7 @@ func _flash_hit() -> void:
 				_body_root.visible = true).set_delay(0.05)
 
 func _spawn_damage_number(amount: float, is_crit: bool = false) -> void:
-	if not GameManager.show_damage_numbers:
+	if not GameManager.show_damage_numbers or not is_inside_tree():
 		return
 	var label := Label3D.new()
 	label.text = str(int(amount)) + ("!" if is_crit else "")
@@ -216,12 +226,13 @@ func _spawn_damage_number(amount: float, is_crit: bool = false) -> void:
 	tween.tween_callback(label.queue_free)
 
 func die() -> void:
-	enemy_died.emit(self, xp_value)
+	enemy_died.emit(self , xp_value)
 	_spawn_death_effect()
 	_spawn_xp_gem()
 	queue_free()
 
 func _spawn_death_effect() -> void:
+	if not is_inside_tree(): return
 	for i: int in 6:
 		var cube := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -243,6 +254,7 @@ func _spawn_death_effect() -> void:
 		tween.tween_callback(cube.queue_free)
 
 func _spawn_xp_gem() -> void:
+	if not is_inside_tree(): return
 	var gem_scene := preload("res://scenes/pickups/XPGem.tscn")
 	var gem: Node3D = gem_scene.instantiate()
 	gem.global_position = global_position

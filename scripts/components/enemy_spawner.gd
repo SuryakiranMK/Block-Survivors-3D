@@ -75,6 +75,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if GameManager.is_paused or GameManager.is_game_over:
 		return
+		
+	if not GameManager.debug_enable_spawning:
+		return
 
 	if not _player:
 		_player = get_tree().get_first_node_in_group("player") as Node3D

@@ -17,6 +17,8 @@ func _ready() -> void:
 func _move_toward_player(_delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
+	if not GameManager.debug_enable_movement:
+		return
 
 	var to_player := Vector3(
 		_player.global_position.x - global_position.x,

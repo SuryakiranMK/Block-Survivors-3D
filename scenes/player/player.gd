@@ -1,4 +1,4 @@
-# player.gd — 3D Minecraft-style player with body parts and walk animation
+# player.gd — 3D player using assets/player.gltf model
 extends CharacterBody3D
 
 signal health_changed(current_hp: float, max_hp: float)
@@ -13,16 +13,12 @@ var invincibility_duration: float = 0.5
 var _invincibility_timer: float = 0.0
 var _flash_timer: float = 0.0
 
-# ─── Character body parts ───
+# ─── Character model ───
 var _body_root: Node3D
-var _head: MeshInstance3D
-var _torso: MeshInstance3D
-var _left_arm: Node3D # pivot point for arm swing
-var _right_arm: Node3D
-var _left_leg: Node3D # pivot point for leg swing
-var _right_leg: Node3D
-var _walk_time: float = 0.0
+var _anim_player: AnimationPlayer
 var _is_moving: bool = false
+var _face_override_timer: float = 0.0
+var weapon_mount: Node3D
 
 func _ready() -> void:
 	add_to_group("player")
@@ -31,224 +27,135 @@ func _ready() -> void:
 	current_hp = max_hp
 	speed = GameManager.get_stat("speed")
 	health_changed.emit(current_hp, max_hp)
-	_create_character()
-
-func _create_character() -> void:
-	# Remove default empty mesh
+	# Remove old static model if present
+	var old_model := get_node_or_null("blockbench_export")
+	if old_model:
+		old_model.name = "old_model_deleting"
+		old_model.queue_free()
+	# We keep the AnimationPlayer so we can use the 'walking' animation
+	_anim_player = get_node_or_null("AnimationPlayer")
+	
+	# Load selected model
+	var skin_data: Dictionary = GameManager.skins.get(GameManager.selected_skin, GameManager.skins["steve"])
+	var model_path: String = skin_data.get("model_path", "res://assets/player.gltf")
+	var model_scene: PackedScene = load(model_path)
+	
+	if model_scene:
+		_body_root = model_scene.instantiate()
+		_body_root.name = "blockbench_export"
+		add_child(_body_root)
+		if _anim_player:
+			_anim_player.root_node = _anim_player.get_path_to(_body_root)
+	# Create a mount point for weapons in the player's hand
+	weapon_mount = Node3D.new()
+	weapon_mount.name = "WeaponMount"
+	# Position roughly at the right hand/arm of the blockbench model
+	weapon_mount.position = Vector3(-0.4, 0.8, -0.3)
+	_body_root.add_child(weapon_mount)
+	
+	# Remove the empty MeshInstance3D placeholder if present
 	var old_mesh: MeshInstance3D = get_node_or_null("MeshInstance3D")
-	if old_mesh:
-		old_mesh.queue_free()
-
-	# Remove old character model if rebuilding
-	if _body_root and is_instance_valid(_body_root):
-		remove_child(_body_root)
-		_body_root.queue_free()
-		_body_root = null
-
-	_body_root = Node3D.new()
-	_body_root.name = "CharacterModel"
-	add_child(_body_root)
-
-	# ─── Skin colors from selected skin ───
-	var skin_data: Dictionary = GameManager.get_skin_colors()
-	var skin_color: Color = skin_data.get("skin", Color(0.76, 0.6, 0.42))
-	var shirt_color: Color = skin_data.get("shirt", Color(0.2, 0.75, 0.85))
-	var pants_color: Color = skin_data.get("pants", Color(0.2, 0.2, 0.6))
-	var shoe_color: Color = skin_data.get("shoes", Color(0.35, 0.35, 0.35))
-	var hair_color: Color = skin_data.get("hair", Color(0.25, 0.15, 0.08))
-
-	# ─── HEAD (0.5 x 0.5 x 0.5) ───
-	_head = _make_box(Vector3(0.5, 0.5, 0.5), skin_color)
-	_head.position = Vector3(0, 1.55, 0)
-	_body_root.add_child(_head)
-
-	# Face details on head
-	# Eyes
-	var left_eye := _make_box(Vector3(0.08, 0.08, 0.02), Color.WHITE)
-	left_eye.position = Vector3(-0.1, 0.06, -0.26)
-	_head.add_child(left_eye)
-	var left_pupil := _make_box(Vector3(0.05, 0.05, 0.02), Color(0.15, 0.1, 0.5))
-	left_pupil.position = Vector3(-0.1, 0.05, -0.27)
-	_head.add_child(left_pupil)
-
-	var right_eye := _make_box(Vector3(0.08, 0.08, 0.02), Color.WHITE)
-	right_eye.position = Vector3(0.1, 0.06, -0.26)
-	_head.add_child(right_eye)
-	var right_pupil := _make_box(Vector3(0.05, 0.05, 0.02), Color(0.15, 0.1, 0.5))
-	right_pupil.position = Vector3(0.1, 0.05, -0.27)
-	_head.add_child(right_pupil)
-
-	# Mouth
-	var mouth := _make_box(Vector3(0.14, 0.04, 0.02), Color(0.5, 0.3, 0.25))
-	mouth.position = Vector3(0, -0.1, -0.26)
-	_head.add_child(mouth)
-
-	# Hair (top of head)
-	var hair := _make_box(Vector3(0.52, 0.12, 0.52), hair_color)
-	hair.position = Vector3(0, 0.26, 0)
-	_head.add_child(hair)
-
-	# ─── TORSO (0.5 x 0.6 x 0.25) ───
-	_torso = _make_box(Vector3(0.5, 0.6, 0.25), shirt_color)
-	_torso.position = Vector3(0, 1.0, 0)
-	_body_root.add_child(_torso)
-
-	# ─── LEFT ARM (pivot at shoulder) ───
-	_left_arm = Node3D.new()
-	_left_arm.position = Vector3(-0.35, 1.25, 0) # Shoulder pivot
-	_body_root.add_child(_left_arm)
-	var la_mesh := _make_box(Vector3(0.2, 0.55, 0.2), skin_color)
-	la_mesh.position = Vector3(0, -0.28, 0) # Hang down from pivot
-	_left_arm.add_child(la_mesh)
-	# Shirt sleeve on upper arm
-	var la_sleeve := _make_box(Vector3(0.22, 0.2, 0.22), shirt_color)
-	la_sleeve.position = Vector3(0, -0.08, 0)
-	_left_arm.add_child(la_sleeve)
-
-	# ─── RIGHT ARM ───
-	_right_arm = Node3D.new()
-	_right_arm.position = Vector3(0.35, 1.25, 0)
-	_body_root.add_child(_right_arm)
-	var ra_mesh := _make_box(Vector3(0.2, 0.55, 0.2), skin_color)
-	ra_mesh.position = Vector3(0, -0.28, 0)
-	_right_arm.add_child(ra_mesh)
-	var ra_sleeve := _make_box(Vector3(0.22, 0.2, 0.22), shirt_color)
-	ra_sleeve.position = Vector3(0, -0.08, 0)
-	_right_arm.add_child(ra_sleeve)
-
-	# ─── LEFT LEG (pivot at hip) ───
-	_left_leg = Node3D.new()
-	_left_leg.position = Vector3(-0.12, 0.7, 0) # Hip pivot
-	_body_root.add_child(_left_leg)
-	var ll_upper := _make_box(Vector3(0.22, 0.35, 0.22), pants_color)
-	ll_upper.position = Vector3(0, -0.18, 0)
-	_left_leg.add_child(ll_upper)
-	var ll_lower := _make_box(Vector3(0.22, 0.35, 0.22), shoe_color)
-	ll_lower.position = Vector3(0, -0.52, 0)
-	_left_leg.add_child(ll_lower)
-
-	# ─── RIGHT LEG ───
-	_right_leg = Node3D.new()
-	_right_leg.position = Vector3(0.12, 0.7, 0)
-	_body_root.add_child(_right_leg)
-	var rl_upper := _make_box(Vector3(0.22, 0.35, 0.22), pants_color)
-	rl_upper.position = Vector3(0, -0.18, 0)
-	_right_leg.add_child(rl_upper)
-	var rl_lower := _make_box(Vector3(0.22, 0.35, 0.22), shoe_color)
-	rl_lower.position = Vector3(0, -0.52, 0)
-	_right_leg.add_child(rl_lower)
-
-func _make_box(size: Vector3, color: Color) -> MeshInstance3D:
-	var mesh_inst := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.85
-	box.material = mat
-	mesh_inst.mesh = box
-	return mesh_inst
+	if old_mesh: old_mesh.queue_free()
 
 func _physics_process(delta: float) -> void:
 	if GameManager.is_paused:
 		return
+	
+	if _face_override_timer > 0:
+		_face_override_timer -= delta
+		
 	_handle_movement()
 	_handle_invincibility(delta)
 	_animate_walk(delta)
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if GameManager.is_game_over:
-			return
-		# Don't allow ESC to toggle pause while level-up menu is open
+		if GameManager.is_game_over: return
 		var level_up_menu: Node = get_tree().current_scene.get_node_or_null("LevelUpMenu")
-		if level_up_menu and level_up_menu.visible:
-			return
+		if level_up_menu and level_up_menu.visible: return
 		var pause_menu: Node = get_tree().current_scene.get_node_or_null("PauseMenu")
+		
 		if GameManager.is_paused:
 			GameManager.resume_game()
-			if pause_menu and pause_menu.has_method("hide_menu"):
-				pause_menu.hide_menu()
+			if pause_menu and pause_menu.has_method("hide_menu"): pause_menu.hide_menu()
 		else:
 			GameManager.pause_game()
-			if pause_menu and pause_menu.has_method("show_menu"):
-				pause_menu.show_menu()
-
+			if pause_menu and pause_menu.has_method("show_menu"): pause_menu.show_menu()
 
 func _handle_movement() -> void:
 	var input_dir := Vector3.ZERO
 	input_dir.x = Input.get_axis("move_left", "move_right")
 	input_dir.z = Input.get_axis("move_up", "move_down")
 	_is_moving = input_dir.length() > 0.1
+	
 	if _is_moving:
 		input_dir = input_dir.normalized()
+		
 	speed = GameManager.get_stat("speed")
 	velocity = input_dir * speed
 	velocity.y = 0
 	move_and_slide()
-	position.y = 0.0 # Feet on ground (character mesh starts at y=0)
+	position.y = 0.0 # Keep on ground
 
-	# Rotate character to face movement direction
-	if _is_moving and _body_root:
+	# Rotate character (only if not currently overridden by an attack)
+	if _is_moving and _body_root and _face_override_timer <= 0:
 		var target_angle: float = atan2(input_dir.x, input_dir.z)
 		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, target_angle, 0.15)
 
+func face_target(target_pos: Vector3, duration: float = 0.5) -> void:
+	if not _body_root: return
+	_face_override_timer = duration
+	var dir := (target_pos - global_position).normalized()
+	# The model's "forward" depends on how it was exported, usually negative Z is forward.
+	# Standard atan2 for godot Y rotation uses x and z
+	var target_angle: float = atan2(dir.x, dir.z)
+	var tw := create_tween()
+	tw.tween_property(_body_root, "rotation:y", target_angle, 0.1).set_ease(Tween.EASE_OUT)
+
 func _animate_walk(delta: float) -> void:
-	if not _body_root:
-		return
+	if not _body_root: return
+	
+	# The base height required to stop Steve from clipping into the floor
+	var base_height: float = 0.75
+	
 	if _is_moving:
-		_walk_time += delta * 10.0 # Animation speed
-		var swing: float = sin(_walk_time) * 0.7 # Amplitude in radians
-
-		# Arms swing opposite to legs
-		if _left_arm:
-			_left_arm.rotation.x = swing
-		if _right_arm:
-			_right_arm.rotation.x = - swing
-		if _left_leg:
-			_left_leg.rotation.x = - swing
-		if _right_leg:
-			_right_leg.rotation.x = swing
-
-		# Slight head bob
-		if _head:
-			_head.position.y = 1.55 + absf(sin(_walk_time * 2.0)) * 0.03
-
-		# Slight body bounce
-		_body_root.position.y = absf(sin(_walk_time * 2.0)) * 0.04
+		if _anim_player:
+			if _anim_player.current_animation != "walking":
+				_anim_player.play("walking")
+			_body_root.position.y = base_height
+		else:
+			# Fallback procedural bounce
+			_body_root.position.y = base_height
 	else:
-		# Idle — smoothly return to neutral
-		_walk_time = 0.0
-		if _left_arm:
-			_left_arm.rotation.x = lerpf(_left_arm.rotation.x, 0.0, 0.2)
-		if _right_arm:
-			_right_arm.rotation.x = lerpf(_right_arm.rotation.x, 0.0, 0.2)
-		if _left_leg:
-			_left_leg.rotation.x = lerpf(_left_leg.rotation.x, 0.0, 0.2)
-		if _right_leg:
-			_right_leg.rotation.x = lerpf(_right_leg.rotation.x, 0.0, 0.2)
-		if _head:
-			_head.position.y = lerpf(_head.position.y, 1.55, 0.2)
-		_body_root.position.y = lerpf(_body_root.position.y, 0.0, 0.2)
+		if _anim_player and _anim_player.is_playing():
+			_anim_player.stop()
+			# Reset all limb rotations to 0 degrees
+			for limb_name in ["left_arm2", "left_sleeve2", "right_arm2", "right_sleeve2",
+				"left_leg2", "left_pants2", "right_leg2", "right_pants2"]:
+				var limb: Node3D = _body_root.get_node_or_null(limb_name)
+				if limb:
+					limb.rotation = Vector3.ZERO
+		_body_root.position.y = base_height
 
 func _handle_invincibility(delta: float) -> void:
-	if not is_invincible:
-		return
+	if not is_invincible: return
 	_invincibility_timer -= delta
 	_flash_timer -= delta
 	if _flash_timer <= 0:
 		_flash_timer = 0.08
-		if _body_root:
-			_body_root.visible = !_body_root.visible
+		if _body_root: _body_root.visible = !_body_root.visible
 	if _invincibility_timer <= 0:
 		is_invincible = false
-		if _body_root:
-			_body_root.visible = true
+		if _body_root: _body_root.visible = true
 
 # ─── Damage Handling ───
 
 func take_damage(amount: float) -> void:
-	if is_invincible or GameManager.is_paused:
+	if not GameManager.debug_player_takes_damage:
+		return
+		
+	# Quick invulnerability flash
+	if _invincibility_timer > 0.0: # Changed from _invuln_timer to _invincibility_timer to match existing variable
 		return
 	var armor: float = GameManager.get_stat("armor")
 	var final_damage: float = maxf(amount - armor, 1.0)
@@ -256,10 +163,13 @@ func take_damage(amount: float) -> void:
 	current_hp = maxf(current_hp, 0.0)
 	health_changed.emit(current_hp, max_hp)
 	_spawn_damage_number(final_damage)
+	
 	is_invincible = true
 	_invincibility_timer = invincibility_duration
 	_flash_timer = 0.0
+	
 	if current_hp <= 0:
+		if _anim_player: _anim_player.stop()
 		player_died.emit()
 		GameManager.trigger_game_over()
 
@@ -268,8 +178,7 @@ func heal(amount: float) -> void:
 	health_changed.emit(current_hp, max_hp)
 
 func _spawn_damage_number(amount: float) -> void:
-	if not GameManager.show_damage_numbers:
-		return
+	if not GameManager.show_damage_numbers or not is_inside_tree(): return
 	var label := Label3D.new()
 	label.text = str(int(amount))
 	label.font_size = 64
@@ -281,6 +190,7 @@ func _spawn_damage_number(amount: float) -> void:
 	label.no_depth_test = true
 	label.global_position = global_position + Vector3(randf_range(-0.3, 0.3), 2.5, randf_range(-0.3, 0.3))
 	get_tree().current_scene.add_child(label)
+	
 	var tween := label.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(label, "position:y", label.position.y + 2.0, 0.8)

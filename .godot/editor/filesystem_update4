@@ -1,0 +1,7 @@
+res://scenes/ui/debug_menu.gd
+res://scenes/player/player.gd
+res://scripts/autoload/enemy_projectile_manager.gd
+res://scripts/components/ability_manager.gd
+res://scenes/enemies/enemy.gd
+res://scenes/player/Player.tscn
+res://test_nodes.gd

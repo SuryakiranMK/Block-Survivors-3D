@@ -31,5 +31,8 @@ func upgrade_ability(id: String) -> void:
 func has_ability(id: String) -> bool:
 	return active_abilities.has(id)
 
+func get_ability(id: String) -> Node:
+	return active_abilities.get(id, null)
+
 func get_active_ability_ids() -> Array[String]:
 	return active_abilities.keys()

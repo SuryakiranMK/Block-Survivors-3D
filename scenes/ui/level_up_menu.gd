@@ -159,20 +159,56 @@ func _init_upgrade_pool() -> void:
 	tnt_upgrade.ability_data = tnt_data
 	upgrade_pool.append(tnt_upgrade)
 
+	var basic_bow_upgrade := UpgradeData.new()
+	basic_bow_upgrade.id = "basic_bow"
+	basic_bow_upgrade.name = "Basic Bow"
+	basic_bow_upgrade.description = "Fires arrows at nearest enemies"
+	basic_bow_upgrade.category = UpgradeData.Category.WEAPON
+	basic_bow_upgrade.rarity = UpgradeData.Rarity.COMMON
+	basic_bow_upgrade.weight = 10.0
+	basic_bow_upgrade.max_level = 5
+	basic_bow_upgrade.ability_scene = "res://scenes/abilities/BasicBow.tscn"
+	var basic_bow_data := AbilityData.new()
+	basic_bow_data.id = "basic_bow"
+	basic_bow_data.name = "Basic Bow"
+	basic_bow_data.damage = 10.0
+	basic_bow_data.cooldown = 0.8
+	basic_bow_data.scene_path = "res://scenes/abilities/BasicBow.tscn"
+	basic_bow_upgrade.ability_data = basic_bow_data
+	upgrade_pool.append(basic_bow_upgrade)
+	
+	var basic_sword_upgrade := UpgradeData.new()
+	basic_sword_upgrade.id = "basic_sword"
+	basic_sword_upgrade.name = "Basic Sword"
+	basic_sword_upgrade.description = "Melee slash in front of you"
+	basic_sword_upgrade.category = UpgradeData.Category.WEAPON
+	basic_sword_upgrade.rarity = UpgradeData.Rarity.COMMON
+	basic_sword_upgrade.weight = 10.0
+	basic_sword_upgrade.max_level = 5
+	basic_sword_upgrade.ability_scene = "res://scenes/abilities/BasicSword.tscn"
+	var basic_sword_data := AbilityData.new()
+	basic_sword_data.id = "basic_sword"
+	basic_sword_data.name = "Basic Sword"
+	basic_sword_data.damage = 15.0
+	basic_sword_data.cooldown = 1.2
+	basic_sword_data.scene_path = "res://scenes/abilities/BasicSword.tscn"
+	basic_sword_upgrade.ability_data = basic_sword_data
+	upgrade_pool.append(basic_sword_upgrade)
+
 	var bow_upgrade := UpgradeData.new()
 	bow_upgrade.id = "bow_volley"
 	bow_upgrade.name = "Bow Volley"
-	bow_upgrade.description = "Fires arrows at nearest enemies"
+	bow_upgrade.description = "Rain arrows from the sky"
 	bow_upgrade.category = UpgradeData.Category.WEAPON
-	bow_upgrade.rarity = UpgradeData.Rarity.COMMON
-	bow_upgrade.weight = 10.0
+	bow_upgrade.rarity = UpgradeData.Rarity.RARE
+	bow_upgrade.weight = 7.0
 	bow_upgrade.max_level = 5
 	bow_upgrade.ability_scene = "res://scenes/abilities/BowVolley.tscn"
 	var bow_data := AbilityData.new()
 	bow_data.id = "bow_volley"
 	bow_data.name = "Bow Volley"
 	bow_data.damage = 12.0
-	bow_data.cooldown = 0.8
+	bow_data.cooldown = 2.5
 	bow_data.scene_path = "res://scenes/abilities/BowVolley.tscn"
 	bow_upgrade.ability_data = bow_data
 	upgrade_pool.append(bow_upgrade)

@@ -2,13 +2,13 @@
 extends Node3D
 
 var ability_data: AbilityData
-var damage: float = 15.0
+var damage: float = 8.0
 var rotation_speed: float = 2.0
 var orbit_radius: float = 2.5
-var shield_count: int = 3
+var shield_count: int = 1
 var level: int = 1
 
-var _shields: Array[MeshInstance3D] = []
+var _shields: Array[Node3D] = []
 var _shield_areas: Array[Area3D] = []
 var _angle: float = 0.0
 var _hit_cooldowns: Dictionary = {}
@@ -32,16 +32,9 @@ func _create_shields() -> void:
 	var count: int = shield_count + (level - 1)
 	for i: int in count:
 		# Visual mesh
-		var mesh_inst := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.5, 0.5, 0.5)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.2, 0.9, 0.9)
-		mat.emission_enabled = true
-		mat.emission = Color(0.1, 0.7, 0.7)
-		mat.emission_energy_multiplier = 1.5
-		box.material = mat
-		mesh_inst.mesh = box
+		var shield_scene: PackedScene = preload("res://assets/shield/shield.gltf")
+		var mesh_inst: Node3D = shield_scene.instantiate()
+		mesh_inst.scale = Vector3(1.2, 1.2, 1.2)
 		add_child(mesh_inst)
 		_shields.append(mesh_inst)
 
@@ -74,8 +67,8 @@ func _process(delta: float) -> void:
 		_shields[i].position = pos
 		if i < _shield_areas.size() and is_instance_valid(_shield_areas[i]):
 			_shield_areas[i].position = pos
-		# Spin the shield cube itself
-		_shields[i].rotate_y(delta * 3.0)
+		# Spin the shield cube itself slower
+		_shields[i].rotate_y(delta * 1.5)
 
 	# Update hit cooldowns
 	var to_remove: Array[int] = []
@@ -95,6 +88,15 @@ func _on_shield_hit(body: Node3D) -> void:
 	_hit_cooldowns[enemy_id] = 0.3
 	if body.has_method("take_damage"):
 		body.take_damage(damage)
+		
+	if "knockback_velocity" in body:
+		var push_dir := body.global_position - global_position
+		push_dir.y = 0
+		if push_dir.length_squared() > 0.01:
+			push_dir = push_dir.normalized()
+		else:
+			push_dir = Vector3.FORWARD
+		body.knockback_velocity = push_dir * 12.0
 
 func upgrade() -> void:
 	level += 1
